@@ -35,7 +35,7 @@ Open https://console.firebase.google.com and choose **leave-planner-2026-d0f0f**
 1. **Security rules:** Build > Firestore Database > Rules. Replace everything with the contents of [`firestore.rules`](firestore.rules) and press **Publish**. These rules also work with the old app, so this is safe to do first.
 2. **Turn on Google sign-in:** Build > Authentication > Sign-in method > Add new provider > Google > Enable > Save. Keep **Anonymous** enabled too.
 3. **Allow your website:** Authentication > Settings > Authorized domains > Add domain > `danilpalma.com`.
-4. *(Recommended)* **Daily backups:** Firestore Database > Disaster recovery (or "Backups"): turn on daily backups. This needs the pay-as-you-go plan; see costs below. Skip it if you want to stay on the free plan; the in-app backup file still works.
+4. _(Recommended)_ **Daily backups:** Firestore Database > Disaster recovery (or "Backups"): turn on daily backups. This needs the pay-as-you-go plan; see costs below. Skip it if you want to stay on the free plan; the in-app backup file still works.
 
 ## One-time setup in GitHub (to publish the Angular version)
 
@@ -47,10 +47,10 @@ The app is now built with Angular, so GitHub has to build it before publishing.
 
 ## How sign-in works
 
-| Situation | Who can open the planner |
-|---|---|
-| Not signed in (link only) | Anyone with the link. Keep the link private. |
-| Signed in with Google | Only you, on any device, after signing in. The old link stops working for anyone else. |
+| Situation                 | Who can open the planner                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| Not signed in (link only) | Anyone with the link. Keep the link private.                                           |
+| Signed in with Google     | Only you, on any device, after signing in. The old link stops working for anyone else. |
 
 When you sign in for the first time, the planner you have open becomes your account's planner. If your account already has a planner, that one opens instead (the other planner is still reachable by its link).
 
@@ -85,12 +85,12 @@ Stored in Firestore:
 
 **`planners/{plannerId}`**: one planner. The planner ID is what appears in your link after `?uid=`.
 
-| Field | Meaning |
-|---|---|
-| `ownerUid` | The Google account that owns it, or empty if it is link-only |
-| `totals` | Leave allowance per year, e.g. `{ "2026": 21, "2027": 21 }` |
-| `leaves` | Every booked day: `1` full day, `0.5` half day, `-1` blocked. E.g. `{ "2026-05-28": 1 }` |
-| `schemaVersion`, `updatedAt` | Housekeeping |
+| Field                        | Meaning                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `ownerUid`                   | The Google account that owns it, or empty if it is link-only                             |
+| `totals`                     | Leave allowance per year, e.g. `{ "2026": 21, "2027": 21 }`                              |
+| `leaves`                     | Every booked day: `1` full day, `0.5` half day, `-1` blocked. E.g. `{ "2026-05-28": 1 }` |
+| `schemaVersion`, `updatedAt` | Housekeeping                                                                             |
 
 Planners saved by the old app (with a single `total` field) are read correctly and keep working.
 
@@ -116,3 +116,7 @@ tests/           security rules tests
 
 - The Google sign-in pop-up itself could not be tested in the build environment (it blocks Google's sign-in script). The account-linking logic was tested with Firebase's emulator, and the real pop-up should be checked once after publishing.
 - Firestore daily backups depend on step 4 above.
+
+## Visit counts
+
+The page includes a small [GoatCounter](https://www.goatcounter.com/) script that counts visits and a few actions (first booking in a visit, sign-in, share link, new planner, open another planner, calendar export, backup download and restore). There are no cookies. Event names are fixed in the code, so no dates, leave totals or planner links are ever sent.

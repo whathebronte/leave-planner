@@ -14,6 +14,7 @@ import { Legend } from './legend/legend';
 import { ModeBar } from './mode-bar/mode-bar';
 import { MonthCalendar } from './month-calendar/month-calendar';
 import { PlannerHeader } from './planner-header/planner-header';
+import { track } from '../../services/analytics';
 
 /** The whole planner screen, including the loading, offline, not found and error states. */
 @Component({
@@ -66,6 +67,7 @@ export class PlannerPage {
     const saved = this.recoverable();
     if (!saved) return;
     this.store.replaceAll({ leaves: saved.planner.leaves, totals: saved.planner.totals });
+    track('planner-backup-restore');
     this.store.say('Restored from this device');
   }
 
@@ -76,12 +78,14 @@ export class PlannerPage {
   }
 
   protected startNew(): void {
+    track('planner-new');
     void this.store.createPlanner(this.auth.isGoogle() ? (this.auth.user()?.uid ?? null) : null);
   }
 
   protected signIn(): void {
     this.auth
       .signInWithGoogle()
+      .then(() => track('planner-sign-in'))
       .catch(() => this.store.say('Google sign-in failed. Please try again.'));
   }
 

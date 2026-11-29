@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { track } from '../../../services/analytics';
 import { AuthService } from '../../../services/auth.service';
 import { PlannerStore } from '../../../services/planner-store.service';
 import { buildBackupJson, buildIcs, downloadFile, parseBackupJson } from '../../../services/export';
@@ -40,6 +41,7 @@ export class PlannerHeader {
   protected async signIn(): Promise<void> {
     try {
       await this.auth.signInWithGoogle();
+      track('planner-sign-in');
     } catch {
       this.store.say('Google sign-in failed. Please try again.');
     }
@@ -56,6 +58,7 @@ export class PlannerHeader {
   }
 
   protected copyLink(): void {
+    track('planner-share-link');
     const link = this.store.shareLink();
     navigator.clipboard
       .writeText(link)
@@ -74,7 +77,10 @@ export class PlannerHeader {
       .open<OpenPlannerDialog, void, string>(OpenPlannerDialog, { width: '420px' })
       .afterClosed()
       .subscribe((text) => {
-        if (text && this.store.openFromInput(text)) this.store.say('Opening planner...');
+        if (text && this.store.openFromInput(text)) {
+          track('planner-open-other');
+          this.store.say('Opening planner...');
+        }
       });
   }
 
@@ -85,18 +91,22 @@ export class PlannerHeader {
         'This opens a new, empty planner. Your current one is not deleted: copy its link first if you want to come back to it.',
       confirm: 'Start new',
     });
-    if (ok)
+    if (ok) {
+      track('planner-new');
       await this.store.createPlanner(this.auth.isGoogle() ? (this.auth.user()?.uid ?? null) : null);
+    }
   }
 
   protected exportCalendar(): void {
     const year = this.store.year();
+    track('planner-export-calendar');
     downloadFile(`leave-${year}.ics`, buildIcs(this.store.leaves(), year), 'text/calendar');
   }
 
   protected downloadBackup(): void {
     const planner = this.store.planner();
     if (!planner) return;
+    track('planner-backup-download');
     const date = new Date().toISOString().slice(0, 10);
     downloadFile(`leave-planner-backup-${date}.json`, buildBackupJson(planner), 'application/json');
   }
@@ -117,6 +127,7 @@ export class PlannerHeader {
     });
     if (ok) {
       this.store.replaceAll(data);
+      track('planner-backup-restore');
       this.store.say('Backup restored');
     }
   }

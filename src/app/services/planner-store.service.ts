@@ -27,6 +27,7 @@ import { AuthService } from './auth.service';
 import { costOfChange, leaveUsed, nextValue } from './calendar';
 import { LocalBackupService } from './local-backup.service';
 import { FIRESTORE } from './firebase';
+import { trackOnce } from './analytics';
 
 /**
  * What the screen should show.
@@ -224,6 +225,7 @@ export class PlannerStore {
     }
     this.undoStack.update((s) => [...s.slice(-49), { key, previous: current ?? null }]);
     this.writeDay(key, next);
+    trackOnce('planner-first-booking');
   }
 
   undo(): void {
