@@ -9,8 +9,13 @@ describe('after a Google sign-in', () => {
     expect(nextSignInStep({ ...base, savedId: 'planner-1' })).toBe('ask');
   });
 
+  it('asks even if the account has another planner, so bookings never seem to vanish', () => {
+    expect(nextSignInStep({ ...base, savedId: 'planner-2' })).toBe('ask');
+  });
+
   it('opens the planner the account already has', () => {
-    expect(nextSignInStep({ ...base, savedId: 'planner-2' })).toBe('open-saved');
+    const openPlanner = { ownerUid: 'you' };
+    expect(nextSignInStep({ ...base, savedId: 'planner-2', openPlanner })).toBe('open-saved');
     expect(nextSignInStep({ ...base, savedId: 'planner-2', openPlanner: null })).toBe('open-saved');
   });
 

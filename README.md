@@ -29,11 +29,11 @@ The new app:
 5. **Shows clear messages** (offline, not found, private) instead of an empty calendar.
 6. **Shows the full planner ID.** The old app showed only 8 characters, which opened a new empty planner if typed into "Load ID".
 
-## One-time setup in Firebase (do this before publishing)
+## One-time setup in Firebase
 
 Open https://console.firebase.google.com and choose **leave-planner-2026-d0f0f**.
 
-1. **Security rules:** Build > Firestore Database > Rules. Replace everything with the contents of [`firestore.rules`](firestore.rules) and press **Publish**. Do this again whenever that file changes: publishing the app does not update the rules. Until the latest rules are in place, sharing cannot be turned on.
+1. **Security rules:** Build > Firestore Database > Rules. Replace everything with the contents of [`firestore.rules`](firestore.rules) and press **Publish**. Do this again whenever that file changes: publishing the app does not update the rules. Until the latest rules are in place, sharing cannot be turned on, and older planners without an owner are view-only in the app but not yet protected in the database.
 2. **Turn on Google sign-in:** Build > Authentication > Sign-in method > Add new provider > Google > Enable > Save. Keep **Anonymous** enabled too: it is how people without an account open a view-only link.
 3. **Allow your website:** Authentication > Settings > Authorized domains > Add domain > `danilpalma.com`.
 4. _(Recommended)_ **Daily backups:** Firestore Database > Disaster recovery (or "Backups"): turn on daily backups. This needs the pay-as-you-go plan; see costs below. Skip it if you want to stay on the free plan; the in-app backup file still works.
@@ -56,7 +56,8 @@ The app is now built with Angular, so GitHub has to build it before publishing.
 
 - **To share:** open the menu and choose **Share a view-only link**. Choose **Stop sharing** to make it private again.
 - **Older planners:** before this version, a planner could be used without signing in, and anyone with the link could change it. When someone signs in on one of these, the app asks "Is this your planner?". Saying yes saves it to their Google account for good. Saying no, or closing the question, changes nothing. The app cannot tell who made an older planner, so if you shared the link to yours, sign in and save it before someone else does.
-- If your account already has a planner, signing in opens that one.
+- If your account already has a planner, signing in opens that one (after the question above, if an older planner is open). Saving an older planner makes it the one your account opens, unless the other one already has bookings. In that case the app tells you to keep the link.
+- **Start a new planner** makes the new one the planner your account opens. The old one stays reachable by its link.
 
 ## Running it on a computer (for developers)
 

@@ -98,13 +98,13 @@ export class PlannerHeader {
     const ok = await this.confirm({
       title: 'Start a new planner?',
       message:
-        'This opens a new, empty planner. Your current one is not deleted: copy its address from the address bar first if you want to come back to it.',
+        'Your account will open the new, empty planner from now on. Your current one is not deleted, but you will need its link to go back to it: copy it from the address bar first.',
       confirm: 'Start new',
     });
     const uid = this.auth.user()?.uid;
     if (ok && uid && this.auth.isGoogle()) {
       track('planner-new');
-      await this.store.createPlanner(uid);
+      await this.store.createPlanner(uid, true);
     }
   }
 

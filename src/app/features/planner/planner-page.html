@@ -78,7 +78,10 @@
             @if (store.access() === 'viewer') {
               <p>Someone shared this planner with you. Only they can change it.</p>
             } @else {
-              <p>This planner is not saved to a Google account yet, so it cannot be edited.</p>
+              <p>
+                This planner is not saved to a Google account yet. If you made it,
+                {{ auth.isGoogle() ? 'tap "This is mine"' : 'sign in' }} to edit it.
+              </p>
             }
           </div>
           <div class="recover-actions">
