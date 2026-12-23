@@ -46,6 +46,9 @@ interface UndoStep {
   previous: DayValue | null;
 }
 
+/** What to do with the open planner right after someone signs in with Google. */
+export type SignInStep = 'open-saved' | 'create' | 'someone-elses' | 'already-mine' | 'ask';
+
 const URL_PARAM = 'uid'; // kept from the old app so existing links keep working
 
 /**
@@ -75,6 +78,11 @@ export class PlannerStore {
   readonly plannerId = signal<string | null>(null);
   /** Short messages for the pop-up toast. */
   readonly notice = signal<{ text: string; at: number } | null>(null);
+  /**
+   * Set to a planner ID when the screen should ask "is this planner yours?".
+   * The answer comes back through answerClaim().
+   */
+  readonly claimQuestion = signal<string | null>(null);
 
   readonly mode = signal<Mode>('leave');
   readonly year = signal<number>(defaultYear());
@@ -210,6 +218,13 @@ export class PlannerStore {
       await write;
     } catch {
       this.say('Could not create a planner. Check your connection.');
+      return;
+    }
+    if (!ownerUid) return;
+    try {
+      await this.rememberForAccount(ownerUid, ref.id);
+    } catch {
+      this.say('Planner created, but not linked to your account yet. Keep its link.');
     }
   }
 
@@ -300,8 +315,9 @@ export class PlannerStore {
 
   /**
    * Runs right after a Google sign-in.
-   * If the account already has a planner, open it. Otherwise this planner becomes the
-   * account's planner, and from then on only that account can open it.
+   * If the account already has a planner, open it. Otherwise ask whether the open planner
+   * is theirs. It is never claimed without asking: they may have opened it from a friend's
+   * link, and claiming it would lock the friend out for good.
    */
   private async linkToGoogleAccount(): Promise<void> {
     const user = this.auth.user();
@@ -311,27 +327,59 @@ export class PlannerStore {
     try {
       const existing = await getDocFromServer(userRef);
       const savedId = existing.get('plannerId');
-      if (typeof savedId === 'string' && savedId !== this.plannerId()) {
-        this.open(savedId);
-        this.say('Opened the planner saved to your Google account');
-        return;
-      }
-
       const id = this.plannerId();
-      const planner = this.planner();
-      if (!id || !planner || this.status() !== 'ready') {
-        await this.createPlanner(user.uid);
-        await setDoc(userRef, { plannerId: this.plannerId() });
-        return;
+      const step = nextSignInStep({
+        savedId: typeof savedId === 'string' ? savedId : null,
+        openId: id,
+        openPlanner: this.status() === 'ready' ? this.planner() : null,
+        uid: user.uid,
+      });
+      switch (step) {
+        case 'open-saved':
+          this.open(savedId);
+          this.say('Opened the planner saved to your Google account');
+          return;
+        case 'create':
+          await this.createPlanner(user.uid);
+          return;
+        case 'already-mine':
+          await setDoc(userRef, { plannerId: id });
+          this.say('Planner saved to your Google account');
+          return;
+        case 'ask':
+          this.claimQuestion.set(id);
+          return;
+        case 'someone-elses':
+          return;
       }
-      if (planner.ownerUid && planner.ownerUid !== user.uid) return;
-      if (!planner.ownerUid)
-        await updateDoc(this.ref(id), { ownerUid: user.uid, schemaVersion: 2 });
-      await setDoc(userRef, { plannerId: id });
-      this.say('Planner saved to your Google account');
     } catch {
       this.say('Signed in, but could not link your planner. Check your connection and try again.');
     }
+  }
+
+  /** The answer to "is this planner yours?". Anything but a clear yes leaves it shared. */
+  async answerClaim(id: string, isMine: boolean): Promise<void> {
+    this.claimQuestion.set(null);
+    const user = this.auth.user();
+    if (!isMine) {
+      this.say('Signed in. This planner is still shared by link.');
+      return;
+    }
+    if (!user || !this.auth.isGoogle() || id !== this.plannerId()) return;
+    try {
+      await updateDoc(this.ref(id), { ownerUid: user.uid, schemaVersion: 2 });
+      await setDoc(doc(this.db, USERS, user.uid), { plannerId: id });
+      this.say('Planner saved to your Google account');
+    } catch {
+      this.say('Could not save this planner to your account. Check your connection and try again.');
+    }
+  }
+
+  /** Points the account at a planner, unless it already has one. */
+  private async rememberForAccount(uid: string, plannerId: string): Promise<void> {
+    const userRef = doc(this.db, USERS, uid);
+    const existing = await getDocFromServer(userRef);
+    if (typeof existing.get('plannerId') !== 'string') await setDoc(userRef, { plannerId });
   }
 
   // ---------- Helpers ----------
@@ -362,6 +410,22 @@ export class PlannerStore {
     // replaceState, so the back button does not fill up with old IDs
     window.history.replaceState(null, '', url);
   }
+}
+
+/** Decides what happens to the open planner after a Google sign-in. */
+export function nextSignInStep(state: {
+  /** The planner this Google account already uses, if any. */
+  savedId: string | null;
+  openId: string | null;
+  /** The open planner, or null if it did not open. */
+  openPlanner: Pick<Planner, 'ownerUid'> | null;
+  uid: string;
+}): SignInStep {
+  if (state.savedId && state.savedId !== state.openId) return 'open-saved';
+  if (!state.openId || !state.openPlanner) return 'create';
+  const owner = state.openPlanner.ownerUid;
+  if (!owner) return 'ask';
+  return owner === state.uid ? 'already-mine' : 'someone-elses';
 }
 
 /** Pulls the planner ID out of a link like ".../?uid=abc123". */

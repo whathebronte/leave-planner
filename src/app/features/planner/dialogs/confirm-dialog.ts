@@ -6,6 +6,8 @@ export interface ConfirmData {
   title: string;
   message: string;
   confirm: string;
+  /** Text of the other button. "Cancel" if left out. */
+  cancel?: string;
 }
 
 /** A simple "are you sure?" box. Closes with true when confirmed. */
@@ -18,7 +20,9 @@ export interface ConfirmData {
       ><p>{{ data.message }}</p></mat-dialog-content
     >
     <mat-dialog-actions align="end">
-      <button mat-button type="button" [mat-dialog-close]="false">Cancel</button>
+      <button mat-button type="button" [mat-dialog-close]="false">
+        {{ data.cancel ?? 'Cancel' }}
+      </button>
       <button mat-flat-button type="button" [mat-dialog-close]="true">{{ data.confirm }}</button>
     </mat-dialog-actions>
   `,

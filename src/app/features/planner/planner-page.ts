@@ -1,7 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AVAILABLE_YEARS } from '../../data/holidays';
 import { AuthService } from '../../services/auth.service';
@@ -11,6 +19,7 @@ import { PlannerStore } from '../../services/planner-store.service';
 import { BalanceCard } from './balance-card/balance-card';
 import { BreakSummary } from './break-summary/break-summary';
 import { Legend } from './legend/legend';
+import { ConfirmData, ConfirmDialog } from './dialogs/confirm-dialog';
 import { ModeBar } from './mode-bar/mode-bar';
 import { MonthCalendar } from './month-calendar/month-calendar';
 import { PlannerHeader } from './planner-header/planner-header';
@@ -39,6 +48,7 @@ export class PlannerPage {
   protected readonly auth = inject(AuthService);
   private readonly backup = inject(LocalBackupService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly years = AVAILABLE_YEARS;
   protected readonly months = computed(() => buildYear(this.store.year()));
@@ -61,6 +71,27 @@ export class PlannerPage {
       if (notice)
         this.snackBar.open(notice.text, undefined, { duration: 3000, verticalPosition: 'top' });
     });
+    effect(() => {
+      const plannerId = this.store.claimQuestion();
+      if (plannerId) untracked(() => this.askIfMine(plannerId));
+    });
+  }
+
+  /** Closing the box without choosing counts as "no", so nobody is locked out by accident. */
+  private askIfMine(plannerId: string): void {
+    this.dialog
+      .open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
+        width: '420px',
+        data: {
+          title: 'Is this your planner?',
+          message:
+            'If you save it to your Google account, only you can open it. The link stops working for everyone else, and this cannot be undone. If someone shared this planner with you, keep it shared.',
+          confirm: 'Yes, save it to my account',
+          cancel: 'Keep it shared',
+        },
+      })
+      .afterClosed()
+      .subscribe((isMine) => void this.store.answerClaim(plannerId, isMine === true));
   }
 
   protected restoreLocal(): void {

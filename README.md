@@ -52,7 +52,14 @@ The app is now built with Angular, so GitHub has to build it before publishing.
 | Not signed in (link only) | Anyone with the link. Keep the link private.                                           |
 | Signed in with Google     | Only you, on any device, after signing in. The old link stops working for anyone else. |
 
-When you sign in for the first time, the planner you have open becomes your account's planner. If your account already has a planner, that one opens instead (the other planner is still reachable by its link).
+When you sign in for the first time, the app asks whether the open planner is yours:
+
+- **Yes, save it to my account:** it becomes your account's planner and the link stops working for everyone else. This cannot be undone.
+- **Keep it shared** (or closing the question): nothing changes. Use **Start a new planner** if you want one of your own. To be asked again, sign out and sign in again.
+
+It asks because you may have opened a friend's link, and saving their planner to your account would lock them out. If your account already has a planner, that one opens instead (the other planner is still reachable by its link).
+
+Until a planner is saved to an account, anyone with its link can change it or save it to their own account. If a planner is only for you, sign in before sharing the link.
 
 ## Running it on a computer (for developers)
 
