@@ -59,8 +59,7 @@ export class PlannerPage {
    */
   protected readonly recoverable = computed(() => {
     const planner = this.store.planner();
-    if (this.store.status() !== 'ready' || !planner || Object.keys(planner.leaves).length > 0)
-      return null;
+    if (!this.store.canEdit() || !planner || Object.keys(planner.leaves).length > 0) return null;
     const saved = this.backup.get(planner.id);
     return saved && Object.keys(saved.planner.leaves).length > 0 ? saved : null;
   });
@@ -78,16 +77,16 @@ export class PlannerPage {
   }
 
   /** Closing the box without choosing counts as "no", so nobody is locked out by accident. */
-  private askIfMine(plannerId: string): void {
+  protected askIfMine(plannerId: string): void {
     this.dialog
       .open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
         width: '420px',
         data: {
           title: 'Is this your planner?',
           message:
-            'If you save it to your Google account, only you can open it. The link stops working for everyone else, and this cannot be undone. If someone shared this planner with you, keep it shared.',
-          confirm: 'Yes, save it to my account',
-          cancel: 'Keep it shared',
+            'Say yes only if you made it. It will be saved to your Google account, and only you will be able to open and edit it. This cannot be undone. If someone sent you this link, choose no.',
+          confirm: 'Yes, it is mine',
+          cancel: 'No',
         },
       })
       .afterClosed()
@@ -108,9 +107,8 @@ export class PlannerPage {
     this.store.say('Backup on this device removed');
   }
 
-  protected startNew(): void {
-    track('planner-new');
-    void this.store.createPlanner(this.auth.isGoogle() ? (this.auth.user()?.uid ?? null) : null);
+  protected openMine(): void {
+    void this.store.openMine();
   }
 
   protected signIn(): void {

@@ -22,6 +22,7 @@ describe('export', () => {
     const json = buildBackupJson({
       id: 'x',
       ownerUid: null,
+      shared: false,
       totals: { '2026': 20 },
       leaves: { '2026-01-02': 1 },
     });

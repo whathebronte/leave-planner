@@ -25,7 +25,7 @@ export class PlannerHeader {
   private readonly dialog = inject(MatDialog);
 
   protected readonly syncLabel = computed(() => {
-    if (this.store.status() !== 'ready') return '';
+    if (!this.store.canEdit()) return '';
     switch (this.store.sync()) {
       case 'saving':
         return 'Saving...';
@@ -57,19 +57,29 @@ export class PlannerHeader {
     if (ok) await this.auth.signOut();
   }
 
-  protected copyLink(): void {
+  protected async startSharing(): Promise<void> {
+    const ok = await this.confirm({
+      title: 'Share a view-only link?',
+      message:
+        'Anyone with the link can see your leave, but only you can change it. You can stop sharing at any time.',
+      confirm: 'Share',
+    });
+    if (!ok || !(await this.store.setShared(true))) return;
     track('planner-share-link');
-    const link = this.store.shareLink();
+    this.copyLink();
+  }
+
+  protected async stopSharing(): Promise<void> {
+    if (!(await this.store.setShared(false))) return;
+    track('planner-share-stop');
+    this.store.say('Sharing stopped. Only you can open this planner now.');
+  }
+
+  protected copyLink(): void {
     navigator.clipboard
-      .writeText(link)
-      .then(() =>
-        this.store.say(
-          this.store.isOwnedByMe()
-            ? 'Link copied. It only opens when signed in to your Google account.'
-            : 'Link copied',
-        ),
-      )
-      .catch(() => this.store.say('Could not copy. Your link is in the address bar.'));
+      .writeText(this.store.shareLink())
+      .then(() => this.store.say('View-only link copied'))
+      .catch(() => this.store.say('Sharing is on. Copy the link from the address bar.'));
   }
 
   protected openOther(): void {
@@ -88,12 +98,13 @@ export class PlannerHeader {
     const ok = await this.confirm({
       title: 'Start a new planner?',
       message:
-        'This opens a new, empty planner. Your current one is not deleted: copy its link first if you want to come back to it.',
+        'This opens a new, empty planner. Your current one is not deleted: copy its address from the address bar first if you want to come back to it.',
       confirm: 'Start new',
     });
-    if (ok) {
+    const uid = this.auth.user()?.uid;
+    if (ok && uid && this.auth.isGoogle()) {
       track('planner-new');
-      await this.store.createPlanner(this.auth.isGoogle() ? (this.auth.user()?.uid ?? null) : null);
+      await this.store.createPlanner(uid);
     }
   }
 

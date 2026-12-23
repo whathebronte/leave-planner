@@ -21,7 +21,7 @@ interface Entry {
       <mat-expansion-panel-header>
         <mat-panel-title>
           <span class="head">
-            <strong>Your breaks in {{ store.year() }}</strong>
+            <strong>{{ store.canEdit() ? 'Your breaks' : 'Breaks' }} in {{ store.year() }}</strong>
             <small>
               @if (entries().length) {
                 {{ summary() }}
@@ -46,8 +46,10 @@ interface Entry {
         </ul>
       } @else {
         <p class="empty">
-          Tap a work day to book leave. Yellow days are good picks that join up with holidays and
-          weekends.
+          @if (store.canEdit()) {
+            Tap a work day to book leave.
+          }
+          Yellow days are good picks that join up with holidays and weekends.
         </p>
       }
     </mat-expansion-panel>

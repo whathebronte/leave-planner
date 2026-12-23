@@ -11,7 +11,8 @@ Live at: https://danilpalma.com/leave-planner/
 - **Leave balance per year**, editable.
 - **Your breaks:** a list of each break you have booked, for example "23 to 31 May: 9 days off for 4 days of leave".
 - **Undo** the last tap.
-- **Sign in with Google** to tie your planner to your account, so you can open it on any device and nobody else can.
+- **Private to your Google account:** sign in to make and edit your planner, on any device. Nobody else can open it.
+- **Share a view-only link** if you want someone to see your leave. They can look, never change it, and you can stop sharing at any time.
 - **Backups:** download a backup file, restore from it, or add your leave to Google, Apple or Outlook calendar (.ics file).
 - **Works offline:** changes made offline sync when you are back online.
 
@@ -32,8 +33,8 @@ The new app:
 
 Open https://console.firebase.google.com and choose **leave-planner-2026-d0f0f**.
 
-1. **Security rules:** Build > Firestore Database > Rules. Replace everything with the contents of [`firestore.rules`](firestore.rules) and press **Publish**. These rules also work with the old app, so this is safe to do first.
-2. **Turn on Google sign-in:** Build > Authentication > Sign-in method > Add new provider > Google > Enable > Save. Keep **Anonymous** enabled too.
+1. **Security rules:** Build > Firestore Database > Rules. Replace everything with the contents of [`firestore.rules`](firestore.rules) and press **Publish**. Do this again whenever that file changes: publishing the app does not update the rules. Until the latest rules are in place, sharing cannot be turned on.
+2. **Turn on Google sign-in:** Build > Authentication > Sign-in method > Add new provider > Google > Enable > Save. Keep **Anonymous** enabled too: it is how people without an account open a view-only link.
 3. **Allow your website:** Authentication > Settings > Authorized domains > Add domain > `danilpalma.com`.
 4. _(Recommended)_ **Daily backups:** Firestore Database > Disaster recovery (or "Backups"): turn on daily backups. This needs the pay-as-you-go plan; see costs below. Skip it if you want to stay on the free plan; the in-app backup file still works.
 
@@ -45,21 +46,17 @@ The app is now built with Angular, so GitHub has to build it before publishing.
 2. Under **Build and deployment > Source**, choose **GitHub Actions**.
 3. From then on, every change merged into `main` is tested and published automatically (see the **Actions** tab). It takes about 3 minutes.
 
-## How sign-in works
+## Who can see and change a planner
 
-| Situation                 | Who can open the planner                                                               |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| Not signed in (link only) | Anyone with the link. Keep the link private.                                           |
-| Signed in with Google     | Only you, on any device, after signing in. The old link stops working for anyone else. |
+| Planner                                      | You, signed in | Anyone else with the link |
+| -------------------------------------------- | -------------- | ------------------------- |
+| Yours (the default)                          | See and change | Nothing                   |
+| Yours, with sharing turned on                | See and change | See only                  |
+| An older planner not saved to an account yet | See only       | See only                  |
 
-When you sign in for the first time, the app asks whether the open planner is yours:
-
-- **Yes, save it to my account:** it becomes your account's planner and the link stops working for everyone else. This cannot be undone.
-- **Keep it shared** (or closing the question): nothing changes. Use **Start a new planner** if you want one of your own. To be asked again, sign out and sign in again.
-
-It asks because you may have opened a friend's link, and saving their planner to your account would lock them out. If your account already has a planner, that one opens instead (the other planner is still reachable by its link).
-
-Until a planner is saved to an account, anyone with its link can change it or save it to their own account. If a planner is only for you, sign in before sharing the link.
+- **To share:** open the menu and choose **Share a view-only link**. Choose **Stop sharing** to make it private again.
+- **Older planners:** before this version, a planner could be used without signing in, and anyone with the link could change it. When someone signs in on one of these, the app asks "Is this your planner?". Saying yes saves it to their Google account for good. Saying no, or closing the question, changes nothing. The app cannot tell who made an older planner, so if you shared the link to yours, sign in and save it before someone else does.
+- If your account already has a planner, signing in opens that one.
 
 ## Running it on a computer (for developers)
 
@@ -94,7 +91,8 @@ Stored in Firestore:
 
 | Field                        | Meaning                                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `ownerUid`                   | The Google account that owns it, or empty if it is link-only                             |
+| `ownerUid`                   | The Google account that owns it. Empty only on older planners nobody has saved yet       |
+| `shared`                     | `true` when the owner has turned on the view-only link                                   |
 | `totals`                     | Leave allowance per year, e.g. `{ "2026": 21, "2027": 21 }`                              |
 | `leaves`                     | Every booked day: `1` full day, `0.5` half day, `-1` blocked. E.g. `{ "2026-05-28": 1 }` |
 | `schemaVersion`, `updatedAt` | Housekeeping                                                                             |
@@ -126,4 +124,4 @@ tests/           security rules tests
 
 ## Visit counts
 
-The page includes a small [GoatCounter](https://www.goatcounter.com/) script that counts visits and a few actions (first booking in a visit, sign-in, share link, new planner, open another planner, calendar export, backup download and restore). There are no cookies. Event names are fixed in the code, so no dates, leave totals or planner links are ever sent.
+The page includes a small [GoatCounter](https://www.goatcounter.com/) script that counts visits and a few actions (first booking in a visit, sign-in, sharing on or off, new planner, open another planner, calendar export, backup download and restore). There are no cookies. Event names are fixed in the code, so no dates, leave totals or planner links are ever sent.

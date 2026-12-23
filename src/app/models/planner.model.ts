@@ -24,8 +24,10 @@ export type Mode = 'leave' | 'block';
 /** Exactly what is stored in Firestore for one planner. */
 export interface PlannerDoc {
   schemaVersion: 2;
-  /** Google account that owns this planner, or null if anyone with the link can open it. */
+  /** Google account that owns this planner. Null only on older planners nobody has saved yet. */
   ownerUid: string | null;
+  /** True when the owner has turned on the view-only link. */
+  shared?: boolean;
   /** Leave allowance per year, e.g. { "2026": 21, "2027": 18 }. */
   totals: Record<string, number>;
   /** Every booked day across all years. */
@@ -36,6 +38,7 @@ export interface PlannerDoc {
 export interface Planner {
   id: string;
   ownerUid: string | null;
+  shared: boolean;
   totals: Record<string, number>;
   leaves: Record<DateKey, DayValue>;
 }
@@ -74,7 +77,13 @@ export function plannerFromFirestore(id: string, raw: Record<string, unknown>): 
   }
 
   const owner = raw['ownerUid'];
-  return { id, ownerUid: typeof owner === 'string' ? owner : null, totals, leaves };
+  return {
+    id,
+    ownerUid: typeof owner === 'string' ? owner : null,
+    shared: raw['shared'] === true,
+    totals,
+    leaves,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

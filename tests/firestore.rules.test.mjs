@@ -41,6 +41,7 @@ beforeEach(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'planners/link1'), { ...linkPlanner, leaves: { '2026-05-28': 1 } });
     await setDoc(doc(db, 'planners/owned1'), { ...linkPlanner, ownerUid: 'alice' });
+    await setDoc(doc(db, 'planners/shared1'), { ...linkPlanner, ownerUid: 'alice', shared: true });
     // A planner saved by the old app
     await setDoc(doc(db, 'planners/legacy1'), {
       total: 21,
@@ -54,27 +55,40 @@ test('signed-out visitors cannot read anything', async () => {
   await assertFails(getDoc(doc(nobody(), 'planners/link1')));
 });
 
-test('anyone with the link can open and edit a link-only planner', async () => {
-  const db = anon('bob');
-  await assertSucceeds(getDoc(doc(db, 'planners/link1')));
-  await assertSucceeds(
-    updateDoc(doc(db, 'planners/link1'), new FieldPath('leaves', '2026-05-29'), 0.5),
-  );
-  await assertSucceeds(
-    updateDoc(doc(db, 'planners/link1'), new FieldPath('leaves', '2026-05-28'), deleteField()),
-  );
+test('an older planner without an owner can be looked at, but not changed', async () => {
+  for (const db of [anon('bob'), google('bob')]) {
+    for (const id of ['link1', 'legacy1']) {
+      await assertSucceeds(getDoc(doc(db, `planners/${id}`)));
+      await assertFails(
+        updateDoc(doc(db, `planners/${id}`), new FieldPath('leaves', '2026-05-29'), 0.5),
+      );
+      await assertFails(updateDoc(doc(db, `planners/${id}`), { shared: true }));
+      await assertFails(setDoc(doc(db, `planners/${id}`), { total: 21, leaves: {}, updated: 'x' }));
+    }
+  }
 });
 
-test('planners saved by the old app still open and save', async () => {
-  const db = anon('bob');
-  await assertSucceeds(getDoc(doc(db, 'planners/legacy1')));
+test('a shared planner can be looked at by anyone with the link, and changed only by its owner', async () => {
+  for (const db of [anon('bob'), google('mallory')]) {
+    await assertSucceeds(getDoc(doc(db, 'planners/shared1')));
+    await assertFails(
+      updateDoc(doc(db, 'planners/shared1'), new FieldPath('leaves', '2026-05-29'), 1),
+    );
+    await assertFails(updateDoc(doc(db, 'planners/shared1'), { shared: false }));
+    await assertFails(updateDoc(doc(db, 'planners/shared1'), { ownerUid: 'mallory' }));
+    await assertFails(setDoc(doc(db, 'planners/shared1'), { ...linkPlanner, ownerUid: 'mallory' }));
+  }
+  await assertFails(getDoc(doc(nobody(), 'planners/shared1')));
+  const owner = google('alice');
   await assertSucceeds(
-    updateDoc(doc(db, 'planners/legacy1'), new FieldPath('leaves', '2026-02-16'), 1),
+    updateDoc(doc(owner, 'planners/shared1'), new FieldPath('leaves', '2026-05-29'), 1),
   );
-  // The old app replaced the whole planner on every save; that must keep working until it is switched off.
   await assertSucceeds(
-    setDoc(doc(db, 'planners/legacy1'), { total: 21, leaves: {}, updated: 'x' }),
+    updateDoc(doc(owner, 'planners/shared1'), new FieldPath('leaves', '2026-05-29'), deleteField()),
   );
+  await assertSucceeds(updateDoc(doc(owner, 'planners/shared1'), { shared: false }));
+  await assertFails(getDoc(doc(anon('bob'), 'planners/shared1')));
+  await assertFails(updateDoc(doc(owner, 'planners/shared1'), { shared: 'yes' }));
 });
 
 test('checking a planner that does not exist is allowed (so the app can say "not found")', async () => {
@@ -100,19 +114,31 @@ test('the owner cannot be changed or removed', async () => {
   await assertFails(updateDoc(doc(google('alice'), 'planners/owned1'), { ownerUid: null }));
 });
 
-test('only a Google account can claim a link-only planner, and only for itself', async () => {
+test('only a Google account can save an older planner, only for itself, and without changing it', async () => {
   await assertFails(updateDoc(doc(anon('bob'), 'planners/link1'), { ownerUid: 'bob' }));
   await assertFails(
     updateDoc(doc(google('alice'), 'planners/link1'), { ownerUid: 'someone-else' }),
   );
-  await assertSucceeds(updateDoc(doc(google('alice'), 'planners/link1'), { ownerUid: 'alice' }));
+  await assertFails(
+    updateDoc(doc(google('alice'), 'planners/link1'), { ownerUid: 'alice', leaves: {} }),
+  );
+  await assertSucceeds(
+    updateDoc(doc(google('alice'), 'planners/link1'), { ownerUid: 'alice', schemaVersion: 2 }),
+  );
+  await assertSucceeds(
+    updateDoc(doc(google('alice'), 'planners/legacy1'), { ownerUid: 'alice', schemaVersion: 2 }),
+  );
+  await assertFails(updateDoc(doc(google('mallory'), 'planners/link1'), { ownerUid: 'mallory' }));
   await assertFails(getDoc(doc(anon('bob'), 'planners/link1')));
 });
 
-test('new planners must have a valid shape', async () => {
-  await assertSucceeds(setDoc(doc(anon('bob'), 'planners/new1'), linkPlanner));
+test('new planners need a Google account and a valid shape', async () => {
+  await assertFails(setDoc(doc(anon('bob'), 'planners/new1'), linkPlanner));
+  await assertFails(setDoc(doc(google('bob'), 'planners/new1'), linkPlanner));
   await assertFails(setDoc(doc(anon('bob'), 'planners/new2'), { ...linkPlanner, ownerUid: 'bob' }));
-  await assertFails(setDoc(doc(anon('bob'), 'planners/new3'), { ...linkPlanner, hacker: true }));
+  await assertFails(
+    setDoc(doc(google('bob'), 'planners/new3'), { ...linkPlanner, ownerUid: 'bob', hacker: true }),
+  );
   await assertSucceeds(
     setDoc(doc(google('alice'), 'planners/new4'), { ...linkPlanner, ownerUid: 'alice' }),
   );

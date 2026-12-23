@@ -33,12 +33,23 @@ import { trackOnce } from './analytics';
  * What the screen should show.
  *  loading   : still connecting
  *  waiting   : offline and this device has no copy yet (we wait, we never save a blank planner)
- *  ready     : planner is open
+ *  signed-out: nothing to open yet, so invite them to sign in with Google
+ *  ready     : planner is open (see `access` for whether it can be edited)
  *  not-found : the link points to a planner that does not exist
- *  private   : the planner belongs to a Google account that is not signed in here
+ *  private   : the planner belongs to another account, and its owner is not sharing it
  *  error     : something else went wrong (message in `errorMessage`)
  */
-export type LoadStatus = 'loading' | 'waiting' | 'ready' | 'not-found' | 'private' | 'error';
+export type LoadStatus =
+  'loading' | 'waiting' | 'signed-out' | 'ready' | 'not-found' | 'private' | 'error';
+
+/**
+ * What the person looking at the open planner may do.
+ *  owner     : it is saved to their Google account, so they can edit and share it
+ *  viewer    : someone shared it with them, so they can only look
+ *  unclaimed : an older planner nobody has saved to an account yet, so it is view-only
+ *              until someone signs in and says it is theirs
+ */
+export type Access = 'owner' | 'viewer' | 'unclaimed';
 export type SyncStatus = 'saved' | 'saving' | 'offline' | 'error';
 
 interface UndoStep {
@@ -47,7 +58,7 @@ interface UndoStep {
 }
 
 /** What to do with the open planner right after someone signs in with Google. */
-export type SignInStep = 'open-saved' | 'create' | 'someone-elses' | 'already-mine' | 'ask';
+export type SignInStep = 'open-saved' | 'create' | 'already-mine' | 'ask' | 'stay';
 
 const URL_PARAM = 'uid'; // kept from the old app so existing links keep working
 
@@ -94,10 +105,10 @@ export class PlannerStore {
   readonly used = computed(() => leaveUsed(this.leaves(), this.year()));
   readonly remaining = computed(() => this.allowance() - this.used());
   readonly canUndo = computed(() => this.undoStack().length > 0);
-  readonly isOwnedByMe = computed(() => {
-    const owner = this.planner()?.ownerUid;
-    return !!owner && owner === this.auth.user()?.uid;
-  });
+  readonly access = computed<Access>(() =>
+    accessFor(this.planner(), this.auth.isGoogle() ? (this.auth.user()?.uid ?? null) : null),
+  );
+  readonly canEdit = computed(() => this.status() === 'ready' && this.access() === 'owner');
   readonly shareLink = computed(() => {
     const id = this.plannerId();
     if (!id) return '';
@@ -139,9 +150,10 @@ export class PlannerStore {
     if (fromUrl) return this.open(fromUrl);
 
     const user = this.auth.user();
-    if (this.auth.isGoogle() && user) {
+    const googleUid = this.auth.isGoogle() && user ? user.uid : null;
+    if (googleUid) {
       try {
-        const snap = await getDocFromServer(doc(this.db, USERS, user.uid));
+        const snap = await getDocFromServer(doc(this.db, USERS, googleUid));
         const id = snap.get('plannerId');
         if (typeof id === 'string') return this.open(id);
       } catch {
@@ -152,7 +164,8 @@ export class PlannerStore {
     const remembered = this.backup.lastPlannerId();
     if (remembered) return this.open(remembered);
 
-    await this.createPlanner(null);
+    if (googleUid) await this.createPlanner(googleUid);
+    else this.status.set('signed-out');
   }
 
   /** Start listening to a planner. Any previous planner is disconnected first. */
@@ -182,7 +195,12 @@ export class PlannerStore {
         this.sync.set(
           snap.metadata.hasPendingWrites ? 'saving' : snap.metadata.fromCache ? 'offline' : 'saved',
         );
-        this.backup.remember(planner, !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
+        // Planners shared by someone else are not kept as "yours" on this device.
+        if (this.access() !== 'viewer')
+          this.backup.remember(
+            planner,
+            !snap.metadata.fromCache && !snap.metadata.hasPendingWrites,
+          );
       },
       (error) => {
         if (error.code === 'permission-denied') {
@@ -203,7 +221,8 @@ export class PlannerStore {
     return true;
   }
 
-  async createPlanner(ownerUid: string | null): Promise<void> {
+  /** Every new planner belongs to a Google account from the start, and is private. */
+  async createPlanner(ownerUid: string): Promise<void> {
     const ref = doc(collection(this.db, PLANNERS));
     // A brand new random ID, so this can never overwrite an existing planner.
     const write = setDoc(ref, {
@@ -220,7 +239,6 @@ export class PlannerStore {
       this.say('Could not create a planner. Check your connection.');
       return;
     }
-    if (!ownerUid) return;
     try {
       await this.rememberForAccount(ownerUid, ref.id);
     } catch {
@@ -232,6 +250,7 @@ export class PlannerStore {
 
   /** A tap on a work day. */
   tap(key: DateKey): void {
+    if (!this.canEdit()) return;
     const current = this.leaves()[key];
     const next = nextValue(current, this.mode());
     if (this.remaining() - costOfChange(current, next) < 0) {
@@ -246,14 +265,14 @@ export class PlannerStore {
   undo(): void {
     const steps = this.undoStack();
     const last = steps.at(-1);
-    if (!last) return;
+    if (!last || !this.canEdit()) return;
     this.undoStack.set(steps.slice(0, -1));
     this.writeDay(last.key, last.previous);
   }
 
   setAllowance(days: number): void {
     const id = this.plannerId();
-    if (!id || !(days >= 0)) return;
+    if (!id || !this.canEdit() || !(days >= 0)) return;
     this.write(
       updateDoc(
         this.ref(id),
@@ -270,7 +289,7 @@ export class PlannerStore {
   /** Replaces all bookings and allowances (used by "restore backup"). */
   replaceAll(data: Pick<Planner, 'leaves' | 'totals'>): void {
     const id = this.plannerId();
-    if (!id) return;
+    if (!id || !this.canEdit()) return;
     this.undoStack.set([]);
     this.write(
       updateDoc(this.ref(id), {
@@ -280,6 +299,23 @@ export class PlannerStore {
         updatedAt: serverTimestamp(),
       }),
     );
+  }
+
+  /** Turns the view-only link on or off. Returns whether it worked. */
+  async setShared(shared: boolean): Promise<boolean> {
+    const id = this.plannerId();
+    if (!id || !this.canEdit()) return false;
+    try {
+      await updateDoc(this.ref(id), { shared, schemaVersion: 2, updatedAt: serverTimestamp() });
+      return true;
+    } catch {
+      this.say(
+        shared
+          ? 'Could not turn on sharing. Your planner is still private.'
+          : 'Could not stop sharing. Check your connection and try again.',
+      );
+      return false;
+    }
   }
 
   private writeDay(key: DateKey, value: DayValue | null): void {
@@ -315,9 +351,9 @@ export class PlannerStore {
 
   /**
    * Runs right after a Google sign-in.
-   * If the account already has a planner, open it. Otherwise ask whether the open planner
-   * is theirs. It is never claimed without asking: they may have opened it from a friend's
-   * link, and claiming it would lock the friend out for good.
+   * If the account already has a planner, open it. If an older planner without an owner is
+   * open, ask whether it is theirs. It is never claimed without asking: they may have opened
+   * it from a friend's link, and claiming it would lock the friend out for good.
    */
   private async linkToGoogleAccount(): Promise<void> {
     const user = this.auth.user();
@@ -349,7 +385,7 @@ export class PlannerStore {
         case 'ask':
           this.claimQuestion.set(id);
           return;
-        case 'someone-elses':
+        case 'stay':
           return;
       }
     } catch {
@@ -357,21 +393,30 @@ export class PlannerStore {
     }
   }
 
-  /** The answer to "is this planner yours?". Anything but a clear yes leaves it shared. */
+  /** The answer to "is this planner yours?". Anything but a clear yes changes nothing. */
   async answerClaim(id: string, isMine: boolean): Promise<void> {
     this.claimQuestion.set(null);
     const user = this.auth.user();
-    if (!isMine) {
-      this.say('Signed in. This planner is still shared by link.');
-      return;
-    }
-    if (!user || !this.auth.isGoogle() || id !== this.plannerId()) return;
+    if (!isMine || !user || !this.auth.isGoogle() || id !== this.plannerId()) return;
     try {
       await updateDoc(this.ref(id), { ownerUid: user.uid, schemaVersion: 2 });
-      await setDoc(doc(this.db, USERS, user.uid), { plannerId: id });
+      await this.rememberForAccount(user.uid, id);
       this.say('Planner saved to your Google account');
     } catch {
       this.say('Could not save this planner to your account. Check your connection and try again.');
+    }
+  }
+
+  /** Opens the signed-in person's own planner, or starts one if they have none. */
+  async openMine(): Promise<void> {
+    const user = this.auth.user();
+    if (!user || !this.auth.isGoogle()) return;
+    try {
+      const saved = (await getDocFromServer(doc(this.db, USERS, user.uid))).get('plannerId');
+      if (typeof saved === 'string') this.open(saved);
+      else await this.createPlanner(user.uid);
+    } catch {
+      this.say('Could not open your planner. Check your connection and try again.');
     }
   }
 
@@ -386,7 +431,7 @@ export class PlannerStore {
 
   /** Waits (up to 15 seconds) for the current planner to finish loading. */
   private async whenSettled(): Promise<void> {
-    for (let i = 0; i < 60 && (this.status() === 'loading' || this.plannerId() === null); i++) {
+    for (let i = 0; i < 60 && this.status() === 'loading'; i++) {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
   }
@@ -422,10 +467,22 @@ export function nextSignInStep(state: {
   uid: string;
 }): SignInStep {
   if (state.savedId && state.savedId !== state.openId) return 'open-saved';
-  if (!state.openId || !state.openPlanner) return 'create';
+  // They came to the plain address, so give them a planner of their own.
+  if (!state.openId) return 'create';
+  // A link that would not open: leave the explanation on screen instead of hiding it.
+  if (!state.openPlanner) return 'stay';
   const owner = state.openPlanner.ownerUid;
   if (!owner) return 'ask';
-  return owner === state.uid ? 'already-mine' : 'someone-elses';
+  return owner === state.uid ? 'already-mine' : 'stay';
+}
+
+/** `googleUid` is null unless they are signed in with Google. */
+export function accessFor(
+  planner: Pick<Planner, 'ownerUid'> | null,
+  googleUid: string | null,
+): Access {
+  if (!planner?.ownerUid) return 'unclaimed';
+  return planner.ownerUid === googleUid ? 'owner' : 'viewer';
 }
 
 /** Pulls the planner ID out of a link like ".../?uid=abc123". */

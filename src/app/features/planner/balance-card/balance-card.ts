@@ -14,14 +14,14 @@ import { PlannerStore } from '../../../services/planner-store.service';
     <section class="lp-card balance">
       <div class="row">
         <h2>Leave left in {{ store.year() }}</h2>
-        @if (!editing()) {
+        @if (store.canEdit() && !editing()) {
           <button mat-button type="button" (click)="startEdit()" aria-label="Edit leave allowance">
             <span class="material-symbols-outlined" aria-hidden="true">edit</span> Edit
           </button>
         }
       </div>
 
-      @if (editing()) {
+      @if (store.canEdit() && editing()) {
         <form (submit)="save($event)" class="edit">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Total days of leave in {{ store.year() }}</mat-label>

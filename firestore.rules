@@ -3,9 +3,11 @@ rules_version = '2';
 // Who can see or change what.
 //
 // planners/{id}
-//   * Planner with no owner (opened by link only): anyone who has the link can open and edit it.
-//   * Planner with an owner (saved to a Google account): only that Google account.
-//   * A planner can be claimed by a Google account once, and never handed to someone else.
+//   * Every planner belongs to one Google account. Only that account can change it.
+//   * Nobody else can see it, unless the owner turns on sharing. Then anyone with the link
+//     can look at it, but still not change it.
+//   * Older planners made before this had no owner. Anyone with the link can look at them, and
+//     nobody can change them until a Google account saves it as theirs (once, for good).
 //   * Nobody can list all planners, and nobody can delete one.
 // users/{uid}
 //   * Only you can read or write the note that says which planner is yours.
@@ -28,39 +30,42 @@ service cloud.firestore {
     }
 
     function validPlanner(data) {
-      return data.keys().hasOnly(['schemaVersion', 'ownerUid', 'totals', 'leaves', 'updatedAt', 'total', 'updated'])
+      return data.keys().hasOnly(['schemaVersion', 'ownerUid', 'totals', 'leaves', 'updatedAt', 'total', 'updated', 'shared'])
         && data.get('leaves', {}) is map
         && data.get('leaves', {}).size() <= 2000
         && data.get('totals', {}) is map
         && data.get('totals', {}).size() <= 50
+        && data.get('shared', false) is bool
         && (ownerOf(data) == null || ownerOf(data) is string);
     }
 
     function canOpen(data) {
-      return ownerOf(data) == null || ownerOf(data) == request.auth.uid;
+      return ownerOf(data) == null
+        || ownerOf(data) == request.auth.uid
+        || data.get('shared', false) == true;
     }
 
     match /planners/{plannerId} {
       allow get: if signedIn() && (resource == null || canOpen(resource.data));
       allow list: if false;
 
-      allow create: if signedIn()
+      allow create: if isGoogle()
         && validPlanner(request.resource.data)
-        && (ownerOf(request.resource.data) == null
-            || (isGoogle() && ownerOf(request.resource.data) == request.auth.uid));
+        && ownerOf(request.resource.data) == request.auth.uid;
 
-      allow update: if signedIn()
+      // Either way, the planner ends up owned by the person making the change.
+      allow update: if isGoogle()
         && validPlanner(request.resource.data)
+        && ownerOf(request.resource.data) == request.auth.uid
         && (
-          // Owned planner: only the owner, and the owner cannot change.
-          (ownerOf(resource.data) != null
-            && ownerOf(resource.data) == request.auth.uid
-            && ownerOf(request.resource.data) == request.auth.uid)
+          // Already theirs: they can change anything except the owner.
+          ownerOf(resource.data) == request.auth.uid
           ||
-          // Link-only planner: anyone with the link may edit it, or claim it for their own Google account.
+          // An older planner without an owner: they can save it as theirs, and nothing else
+          // may change in the same step.
           (ownerOf(resource.data) == null
-            && (ownerOf(request.resource.data) == null
-                || (isGoogle() && ownerOf(request.resource.data) == request.auth.uid)))
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['ownerUid', 'schemaVersion', 'updatedAt']))
         );
 
       allow delete: if false;

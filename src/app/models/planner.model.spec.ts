@@ -34,10 +34,16 @@ describe('plannerFromFirestore', () => {
     expect(p.ownerUid).toBe('u1');
   });
 
+  it('is only shared when that was clearly turned on', () => {
+    expect(plannerFromFirestore('abc', { shared: true }).shared).toBe(true);
+    expect(plannerFromFirestore('abc', { shared: 'yes' }).shared).toBe(false);
+  });
+
   it('copes with an empty document', () => {
     expect(plannerFromFirestore('abc', {})).toEqual({
       id: 'abc',
       ownerUid: null,
+      shared: false,
       totals: {},
       leaves: {},
     });

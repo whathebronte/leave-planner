@@ -23,7 +23,7 @@
       </button>
       <mat-menu #account="matMenu">
         <div class="menu-note">
-          @if (store.isOwnedByMe()) {
+          @if (store.canEdit()) {
             This planner is saved to your Google account.
           } @else {
             Signed in with Google.
@@ -52,17 +52,31 @@
       <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
     </button>
     <mat-menu #more="matMenu">
-      <button mat-menu-item type="button" (click)="copyLink()" [disabled]="!store.plannerId()">
-        <span class="material-symbols-outlined" aria-hidden="true">link</span> Copy link to this
-        planner
-      </button>
+      @if (store.canEdit()) {
+        @if (store.planner()?.shared) {
+          <button mat-menu-item type="button" (click)="copyLink()">
+            <span class="material-symbols-outlined" aria-hidden="true">link</span> Copy view-only
+            link
+          </button>
+          <button mat-menu-item type="button" (click)="stopSharing()">
+            <span class="material-symbols-outlined" aria-hidden="true">link_off</span> Stop sharing
+          </button>
+        } @else {
+          <button mat-menu-item type="button" (click)="startSharing()">
+            <span class="material-symbols-outlined" aria-hidden="true">share</span> Share a
+            view-only link
+          </button>
+        }
+      }
       <button mat-menu-item type="button" (click)="openOther()">
         <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span> Open another
         planner
       </button>
-      <button mat-menu-item type="button" (click)="startNew()">
-        <span class="material-symbols-outlined" aria-hidden="true">add</span> Start a new planner
-      </button>
+      @if (auth.isGoogle()) {
+        <button mat-menu-item type="button" (click)="startNew()">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span> Start a new planner
+        </button>
+      }
       <mat-divider />
       <button
         mat-menu-item
@@ -81,12 +95,7 @@
       >
         <span class="material-symbols-outlined" aria-hidden="true">download</span> Download backup
       </button>
-      <button
-        mat-menu-item
-        type="button"
-        (click)="fileInput.click()"
-        [disabled]="store.status() !== 'ready'"
-      >
+      <button mat-menu-item type="button" (click)="fileInput.click()" [disabled]="!store.canEdit()">
         <span class="material-symbols-outlined" aria-hidden="true">upload</span> Restore from backup
         file
       </button>

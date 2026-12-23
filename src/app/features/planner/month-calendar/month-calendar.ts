@@ -24,6 +24,8 @@ export class MonthCalendar {
   readonly month = input.required<CalendarMonth>();
   readonly year = input.required<number>();
   readonly leaves = input.required<Record<DateKey, DayValue>>();
+  /** True when this planner can only be looked at. */
+  readonly viewOnly = input(false);
   readonly tapped = output<DateKey>();
 
   protected readonly weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -31,6 +33,7 @@ export class MonthCalendar {
 
   protected readonly cells = computed<Cell[]>(() => {
     const leaves = this.leaves();
+    const viewOnly = this.viewOnly();
     const now = new Date();
     const todayKey = toKey(now.getFullYear(), now.getMonth(), now.getDate());
     return this.month().days.map((day) => {
@@ -42,7 +45,7 @@ export class MonthCalendar {
         kind,
         tag: tagOf(day, kind),
         label: `${name}: ${describe(day, kind)}`,
-        editable: !day.isWeekend && !day.holiday,
+        editable: !viewOnly && !day.isWeekend && !day.holiday,
         today: day.key === todayKey,
       };
     });

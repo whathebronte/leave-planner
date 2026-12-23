@@ -8,6 +8,7 @@ export type EventName =
   | 'planner-first-booking'
   | 'planner-sign-in'
   | 'planner-share-link'
+  | 'planner-share-stop'
   | 'planner-new'
   | 'planner-open-other'
   | 'planner-export-calendar'

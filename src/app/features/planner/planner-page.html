@@ -19,12 +19,27 @@
         <p>Your planner will open as soon as you are back online. Nothing has been changed.</p>
       </div>
     }
+    @case ('signed-out') {
+      <div class="lp-card state">
+        <span class="material-symbols-outlined big-icon" aria-hidden="true">event_available</span>
+        <h2>Plan your leave around public holidays</h2>
+        <p>
+          Sign in with Google to start. Your planner is private to your account, and opens on any
+          device you sign in on.
+        </p>
+        <button mat-flat-button type="button" (click)="signIn()">Sign in with Google</button>
+      </div>
+    }
     @case ('not-found') {
       <div class="lp-card state" role="alert">
         <span class="material-symbols-outlined big-icon" aria-hidden="true">search_off</span>
         <h2>No planner at this link</h2>
-        <p>Check the link is complete, or start a fresh planner.</p>
-        <button mat-flat-button type="button" (click)="startNew()">Start a new planner</button>
+        <p>Check the link is complete, or open your own planner.</p>
+        @if (auth.isGoogle()) {
+          <button mat-flat-button type="button" (click)="openMine()">Open my planner</button>
+        } @else {
+          <button mat-flat-button type="button" (click)="signIn()">Sign in with Google</button>
+        }
       </div>
     }
     @case ('private') {
@@ -33,11 +48,15 @@
         <h2>This planner is private</h2>
         @if (auth.isGoogle()) {
           <p>
-            It belongs to a different Google account. Sign out and sign in with the account that
-            owns it.
+            It belongs to a different Google account, and its owner is not sharing it. If it is
+            yours, sign out and sign in with that account.
           </p>
+          <button mat-flat-button type="button" (click)="openMine()">Open my planner</button>
         } @else {
-          <p>It is saved to a Google account. Sign in with that account to open it.</p>
+          <p>
+            If it is yours, sign in with Google to open it. If someone sent you this link, ask them
+            to turn on sharing.
+          </p>
           <button mat-flat-button type="button" (click)="signIn()">Sign in with Google</button>
         }
       </div>
@@ -51,6 +70,35 @@
       </div>
     }
     @case ('ready') {
+      @if (!store.canEdit()) {
+        <div class="lp-card recover" role="status">
+          <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+          <div>
+            <strong>View only</strong>
+            @if (store.access() === 'viewer') {
+              <p>Someone shared this planner with you. Only they can change it.</p>
+            } @else {
+              <p>This planner is not saved to a Google account yet, so it cannot be edited.</p>
+            }
+          </div>
+          <div class="recover-actions">
+            @if (!auth.isGoogle()) {
+              <button mat-flat-button type="button" (click)="signIn()">
+                {{
+                  store.access() === 'viewer' ? 'Sign in to use your own' : 'Sign in with Google'
+                }}
+              </button>
+            } @else {
+              @if (store.access() === 'unclaimed') {
+                <button mat-button type="button" (click)="askIfMine(store.plannerId()!)">
+                  This is mine
+                </button>
+              }
+              <button mat-flat-button type="button" (click)="openMine()">Open my planner</button>
+            }
+          </div>
+        </div>
+      }
       @if (recoverable(); as saved) {
         <div class="lp-card recover" role="alert">
           <span class="material-symbols-outlined" aria-hidden="true">restore</span>
@@ -96,6 +144,7 @@
             [month]="m"
             [year]="store.year()"
             [leaves]="store.leaves()"
+            [viewOnly]="!store.canEdit()"
             (tapped)="store.tap($event)"
           />
         }
@@ -104,6 +153,6 @@
   }
 </div>
 
-@if (store.status() === 'ready') {
+@if (store.canEdit()) {
   <app-mode-bar />
 }
